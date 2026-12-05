@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LivePulse Player — Join Quiz</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          animation: {
+            'pop': 'pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards',
+          },
+          keyframes: {
+            pop: {
+              '0%': { transform: 'scale(0.88)', opacity: '0' },
+              '100%': { transform: 'scale(1)', opacity: '1' },
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #020617;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-950 text-slate-100 selection:bg-indigo-500 selection:text-white">
+
+  <!-- Toast Banner -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none w-full max-w-sm px-4"></div>
+
+  <!-- Firebase Config Modal (Optional if Player opens player.html directly on a fresh browser) -->
+  <div id="firebase-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-5 shadow-2xl animate-pop">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-extrabold text-white">Sync Database URL</h3>
+        <button onclick="closeFirebaseModal()" class="text-slate-400 hover:text-white p-1 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+      <form id="firebase-config-form" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Firebase Database URL</label>
+          <input type="url" id="fb-db-url" placeholder="https://your-project-default-rtdb.firebaseio.com" class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white outline-none focus:border-indigo-500" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-400 mb-1">Web API Key (Optional)</label>
+          <input type="text" id="fb-api-key" placeholder="AIzaSy..." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono text-white outline-none focus:border-indigo-500" />
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="clearFirebaseConfig()" class="px-3 py-2 rounded-xl bg-slate-800 text-rose-300 text-xs font-bold">Demo Mode</button>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Minimal Player Top Header -->
+  <header class="border-b border-slate-800/80 bg-slate-900/80 backdrop-blur-md sticky top-0 z-40">
+    <div class="max-w-md mx-auto px-4 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-fuchsia-500 flex items-center justify-center shadow">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+          </svg>
+        </div>
+        <span class="font-extrabold text-lg tracking-tight text-white">LivePulse</span>
+        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">PLAYER</span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="openFirebaseModal()" class="flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300" title="Configure Firebase Database URL">
+          <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+          <span id="sync-mode-label">Local/Demo</span>
+        </button>
+
+        <button onclick="toggleSound()" class="p-1.5 rounded-full bg-slate-800 border border-slate-700 text-slate-200" title="Toggle sound">
+          <svg id="icon-sound-on" class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+          </svg>
+          <svg id="icon-sound-off" class="hidden w-4 h-4 text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 flex flex-col max-w-md w-full mx-auto p-4">
+
+    <!-- ========================================================= -->
+    <!-- PLAYER VIEW 1: JOIN SCREEN (PIN + NICKNAME ONLY)          -->
+    <!-- ========================================================= -->
+    <section id="view-player-join" class="flex-1 flex flex-col justify-center">
+      <div class="bg-slate-900/95 border border-slate-800 rounded-3xl p-6 shadow-2xl">
+        <h1 class="text-2xl font-extrabold text-white tracking-tight mb-1">Join Live Quiz</h1>
+        <p class="text-slate-400 text-sm mb-6">Enter the Room PIN from the host screen and your nickname.</p>
+
+        <form id="player-join-form" class="space-y-4">
+          <div>
+            <label for="player-pin-input" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Room PIN</label>
+            <input
+              type="text"
+              id="player-pin-input"
+              maxlength="6"
+              inputmode="numeric"
+              placeholder="000000"
+              required
+              class="w-full px-4 py-3 rounded-2xl bg-slate-950 border border-slate-700 focus:border-indigo-500 text-white font-mono text-2xl font-bold tracking-widest text-center outline-none transition"
+            />
+          </div>
+
+          <div>
+            <label for="player-name-input" class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Your Nickname</label>
+            <input
+              type="text"
+              id="player-name-input"
+              maxlength="18"
+              placeholder="Enter your name..."
+              required
+              class="w-full px-4 py-3 rounded-2xl bg-slate-950 border border-slate-700 focus:border-indigo-500 text-white text-base font-medium outline-none transition"
+            />
+          </div>
+
+          <button
+            type="submit"
+            id="btn-player-join"
+            class="w-full py-4 px-6 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 active:scale-[0.99] text-white font-bold text-lg shadow-lg shadow-indigo-600/30 transition flex items-center justify-center gap-2 mt-2"
+          >
+            <span id="btn-player-join-text">Join Game</span>
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"/>
+            </svg>
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- PLAYER VIEW 2: LIVE GAME ARENA (LOBBY, 5s PREP, Q, RANK)  -->
+    <!-- ========================================================= -->
+    <section id="view-player-arena" class="hidden flex-1 flex flex-col justify-between">
+
+      <!-- Top Score & Rank Bar on Phone -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between mb-4 shadow-md">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div id="p-avatar" class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center font-extrabold text-white text-sm shrink-0">
+            P
+          </div>
+          <div class="min-w-0">
+            <div id="p-display-name" class="font-bold text-sm text-white truncate">Player</div>
+            <div class="text-[11px] text-slate-400 font-mono">PIN: <span id="p-display-pin">000000</span></div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <div class="px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-800 text-center">
+            <div class="text-[10px] uppercase text-slate-400 font-bold">Rank</div>
+            <div id="p-header-rank" class="font-mono font-extrabold text-sm text-amber-400">#-</div>
+          </div>
+          <div class="px-2.5 py-1 rounded-xl bg-slate-950 border border-slate-800 text-center">
+            <div class="text-[10px] uppercase text-slate-400 font-bold">Points</div>
+            <div id="p-header-points" class="font-mono font-extrabold text-sm text-emerald-400">0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- State A: Waiting in Lobby -->
+      <div id="p-state-lobby" class="flex-1 flex flex-col items-center justify-center text-center bg-slate-900/80 border border-slate-800 rounded-3xl p-6">
+        <div class="w-16 h-16 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center mb-4 animate-bounce">
+          <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+          </svg>
+        </div>
+        <h2 class="text-2xl font-extrabold text-white mb-2">You're Connected!</h2>
+        <p class="text-slate-400 text-sm mb-6">Look at the host screen. The quiz will begin shortly.</p>
+        <div class="px-4 py-2 rounded-full bg-slate-950 border border-slate-800 text-xs font-semibold text-indigo-300">
+          <span id="p-lobby-players-count">1</span> player(s) in room
+        </div>
+      </div>
+
+      <!-- State B: 5-Second "Get Ready!" Countdown -->
+      <div id="p-state-ready" class="hidden flex-1 flex flex-col items-center justify-center text-center bg-gradient-to-b from-indigo-950/80 to-slate-900 border border-indigo-500/40 rounded-3xl p-6">
+        <span id="p-ready-q-badge" class="px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 font-bold text-xs uppercase tracking-wider mb-3">
+          Question 1 of 10
+        </span>
+        <h2 class="text-2xl font-black text-white mb-2">Get Ready!</h2>
+        <p class="text-xs text-slate-300 mb-6">Question starting in...</p>
+        <div id="p-ready-countdown" class="w-20 h-20 rounded-3xl bg-indigo-600 text-white font-mono text-4xl font-black flex items-center justify-center shadow-lg shadow-indigo-600/40">
+          5
+        </div>
+      </div>
+
+      <!-- State C: Active Question Options -->
+      <div id="p-state-question" class="hidden flex-1 flex flex-col">
+        <div class="flex items-center justify-between mb-3">
+          <span id="p-q-badge" class="text-xs font-bold uppercase tracking-wider text-indigo-400">Question 1 of 10</span>
+          <div class="flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900 border border-slate-700 font-mono text-sm font-bold text-white">
+            <span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
+            <span id="p-timer">15s</span>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 mb-4">
+          <p id="p-q-text" class="font-bold text-base text-white leading-snug">Question text...</p>
+        </div>
+
+        <div id="p-options-list" class="flex-1 grid grid-cols-1 gap-3">
+          <!-- Option buttons injected dynamically -->
+        </div>
+      </div>
+
+      <!-- State D: Locked In Waiting Screen -->
+      <div id="p-state-locked" class="hidden flex-1 flex flex-col items-center justify-center text-center bg-slate-900/90 border border-slate-800 rounded-3xl p-6">
+        <div class="w-16 h-16 rounded-full bg-indigo-500/20 border-2 border-indigo-500 flex items-center justify-center mb-4">
+          <svg class="w-8 h-8 text-indigo-400 animate-pulse" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+          </svg>
+        </div>
+        <h3 class="text-xl font-extrabold text-white mb-1">Answer Locked!</h3>
+        <p class="text-sm text-slate-400 mb-4">Waiting for results...</p>
+        <div id="p-locked-label" class="px-4 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-slate-300">
+          Selected Option
+        </div>
+      </div>
+
+      <!-- State E: Result, Points & Live Rank Card -->
+      <div id="p-state-reveal" class="hidden flex-1 flex flex-col items-center justify-center text-center bg-slate-900 border border-slate-800 rounded-3xl p-6 animate-pop">
+        <div id="p-reveal-icon" class="w-20 h-20 rounded-3xl flex items-center justify-center mb-4 text-4xl shadow-lg">
+          🎉
+        </div>
+        <h2 id="p-reveal-title" class="text-2xl font-black text-white mb-1">Correct!</h2>
+        <p id="p-reveal-points" class="text-base font-bold text-emerald-400 mb-6">+800 pts</p>
+
+        <div class="w-full grid grid-cols-2 gap-3 bg-slate-950 border border-slate-800 rounded-2xl p-4 mb-4">
+          <div class="border-r border-slate-800">
+            <div class="text-xs font-bold uppercase text-slate-400 mb-1">Your Rank</div>
+            <div id="p-reveal-rank" class="text-3xl font-black text-amber-400">#1</div>
+            <div id="p-reveal-total" class="text-[11px] text-slate-500 mt-0.5">of 1 player</div>
+          </div>
+          <div>
+            <div class="text-xs font-bold uppercase text-slate-400 mb-1">Total Points</div>
+            <div id="p-reveal-score" class="text-3xl font-black text-white">800</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">pts</div>
+          </div>
+        </div>
+
+        <p class="text-xs text-slate-400">Watch the main screen for the option chart &amp; next question!</p>
+      </div>
+
+    </section>
+
+  </main>
+
+  <script>
+    // ---------------------------------------------------------
+    // 1. SUBTLE WEB AUDIO SOUND EFFECTS
+    // ---------------------------------------------------------
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function getAudioCtx() {
+      if (!soundEnabled) return null;
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.getElementById('icon-sound-on').classList.toggle('hidden', !soundEnabled);
+      document.getElementById('icon-sound-off').classList.toggle('hidden', soundEnabled);
+    }
+
+    function playTone(freq, duration = 0.1, type = 'sine', peakGain = 0.05, delay = 0) {
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      try {
+        const now = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(peakGain, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      } catch (e) {}
+    }
+
+    const sfx = {
+      lock() { playTone(480, 0.07, 'sine', 0.045, 0); },
+      correct() {
+        playTone(523.25, 0.13, 'sine', 0.055, 0);
+        playTone(659.25, 0.13, 'sine', 0.055, 0.08);
+        playTone(783.99, 0.22, 'sine', 0.055, 0.16);
+      },
+      wrong() {
+        playTone(220.00, 0.13, 'triangle', 0.045, 0);
+        playTone(196.00, 0.18, 'triangle', 0.045, 0.10);
+      },
+      podium() {
+        playTone(523.25, 0.15, 'sine', 0.05, 0);
+        playTone(659.25, 0.15, 'sine', 0.05, 0.10);
+        playTone(783.99, 0.15, 'sine', 0.05, 0.20);
+        playTone(1046.50, 0.35, 'sine', 0.06, 0.30);
+      }
+    };
+
+    document.addEventListener('pointerdown', () => getAudioCtx(), { once: true });
+
+    // ---------------------------------------------------------
+    // 2. FIREBASE CONFIG + BROADCASTCHANNEL FALLBACK
+    // ---------------------------------------------------------
+    const FB_STORAGE_KEY = 'livepulse_firebase_config_v1';
+    let fbConfig = { databaseURL: '', apiKey: '' };
+    let pollTimer = null;
+    let bcChannel = null;
+
+    let roomPin = null;
+    let playerId = 'p_' + Math.random().toString(36).substring(2, 10);
+    let playerName = null;
+    let timerInterval = null;
+
+    let gameState = {
+      status: 'lobby',
+      currentQuestionIndex: 0,
+      phaseStartTime: null,
+      prepDuration: 5,
+      questionDuration: 15,
+      questions: [],
+      players: {},
+      currentAnswers: {}
+    };
+
+    const OPTION_STYLES = [
+      { label: 'A', bg: 'bg-rose-600', hover: 'hover:bg-rose-500' },
+      { label: 'B', bg: 'bg-blue-600', hover: 'hover:bg-blue-500' },
+      { label: 'C', bg: 'bg-amber-500', hover: 'hover:bg-amber-400' },
+      { label: 'D', bg: 'bg-emerald-600', hover: 'hover:bg-emerald-500' }
+    ];
+
+    function loadFirebaseConfig() {
+      try {
+        const raw = localStorage.getItem(FB_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          fbConfig.databaseURL = (parsed.databaseURL || '').trim().replace(/\/+$/, '');
+          fbConfig.apiKey = (parsed.apiKey || '').trim();
+        }
+      } catch (e) {}
+      updateSyncBadge();
+    }
+
+    function isFirebaseConfigured() {
+      return Boolean(fbConfig.databaseURL && fbConfig.databaseURL.startsWith('http'));
+    }
+
+    function updateSyncBadge() {
+      const dot = document.getElementById('sync-dot');
+      const label = document.getElementById('sync-mode-label');
+      if (isFirebaseConfigured()) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        label.textContent = 'Firebase';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        label.textContent = 'Local/Demo';
+      }
+    }
+
+    function openFirebaseModal() {
+      document.getElementById('fb-db-url').value = fbConfig.databaseURL || '';
+      document.getElementById('fb-api-key').value = fbConfig.apiKey || '';
+      document.getElementById('firebase-modal').classList.remove('hidden');
+    }
+
+    function closeFirebaseModal() {
+      document.getElementById('firebase-modal').classList.add('hidden');
+    }
+
+    function clearFirebaseConfig() {
+      fbConfig = { databaseURL: '', apiKey: '' };
+      localStorage.removeItem(FB_STORAGE_KEY);
+      updateSyncBadge();
+      closeFirebaseModal();
+      showToast("Switched to Local / Demo mode.");
+    }
+
+    document.getElementById('firebase-config-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const urlVal = document.getElementById('fb-db-url').value.trim().replace(/\/+$/, '');
+      const keyVal = document.getElementById('fb-api-key').value.trim();
+      fbConfig = { databaseURL: urlVal, apiKey: keyVal };
+      localStorage.setItem(FB_STORAGE_KEY, JSON.stringify(fbConfig));
+      updateSyncBadge();
+      closeFirebaseModal();
+      showToast("Saved database settings!");
+    });
+
+    function getFbUrl(pin, subPath = '') {
+      const base = fbConfig.databaseURL.replace(/\/+$/, '');
+      const cleanSub = subPath ? `/${subPath.replace(/^\/+/, '')}` : '';
+      const auth = fbConfig.apiKey ? `?auth=${encodeURIComponent(fbConfig.apiKey)}` : '';
+      return `${base}/livepulse_rooms/${pin}${cleanSub}.json${auth}`;
+    }
+
+    function showToast(msg, type = 'info') {
+      const box = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const cls = type === 'error'
+        ? 'bg-rose-950/95 border-rose-500/60 text-rose-100'
+        : 'bg-slate-900/95 border-indigo-500/60 text-white';
+      el.className = `px-4 py-2.5 rounded-2xl border shadow-xl text-xs font-bold text-center backdrop-blur-md transition-all duration-300 ${cls}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function showPlayerSubState(stateId) {
+      ['p-state-lobby', 'p-state-ready', 'p-state-question', 'p-state-locked', 'p-state-reveal'].forEach(id => {
+        document.getElementById(id).classList.toggle('hidden', id !== stateId);
+      });
+    }
+
+    // ---------------------------------------------------------
+    // 3. JOIN ROOM & SYNC LOOP
+    // ---------------------------------------------------------
+    document.getElementById('player-join-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const pinVal = document.getElementById('player-pin-input').value.replace(/\D/g, '').trim();
+      const nameVal = document.getElementById('player-name-input').value.trim();
+
+      if (pinVal.length !== 6) {
+        showToast("Enter the 6-digit Room PIN.", "error");
+        return;
+      }
+      if (!nameVal) {
+        showToast("Enter your nickname.", "error");
+        return;
+      }
+
+      const btn = document.getElementById('btn-player-join');
+      const btnText = document.getElementById('btn-player-join-text');
+      btn.disabled = true;
+      btnText.textContent = 'Joining...';
+
+      roomPin = pinVal;
+      playerName = nameVal;
+
+      document.getElementById('p-avatar').textContent = playerName.charAt(0).toUpperCase();
+      document.getElementById('p-display-name').textContent = playerName;
+      document.getElementById('p-display-pin').textContent = roomPin;
+
+      // Register join via BroadcastChannel (same browser tab/window testing)
+      if (bcChannel) {
+        bcChannel.postMessage({
+          type: 'PLAYER_JOIN',
+          pin: roomPin,
+          playerId,
+          name: playerName
+        });
+      }
+
+      // Register join via Firebase Realtime Database if configured
+      if (isFirebaseConfigured()) {
+        try {
+          await fetch(getFbUrl(roomPin, `joins/${playerId}`), {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              name: playerName,
+              joinedAt: Date.now()
+            })
+          });
+        } catch (err) {
+          console.error('Firebase join error:', err);
+        }
+      }
+
+      btn.disabled = false;
+      btnText.textContent = 'Join Game';
+      document.getElementById('view-player-join').classList.add('hidden');
+      document.getElementById('view-player-arena').classList.remove('hidden');
+      showPlayerSubState('p-state-lobby');
+
+      startPlayerSyncLoop();
+    });
+
+    function startPlayerSyncLoop() {
+      if (pollTimer) clearInterval(pollTimer);
+
+      const syncOnce = async () => {
+        if (!roomPin || !isFirebaseConfigured()) return;
+        try {
+          const res = await fetch(getFbUrl(roomPin, 'state'));
+          if (res.ok) {
+            const remoteState = await res.json();
+            if (remoteState && typeof remoteState === 'object' && remoteState.status) {
+              applyIncomingGameState(remoteState);
+            }
+          }
+        } catch (e) {}
+      };
+
+      syncOnce();
+      pollTimer = setInterval(syncOnce, 750);
+    }
+
+    function applyIncomingGameState(nextState) {
+      const prevStatus = gameState.status;
+      const prevQ = gameState.currentQuestionIndex;
+      gameState = nextState;
+
+      // Update player count & personal rank/points
+      const playersMap = gameState.players || {};
+      const playerIds = Object.keys(playersMap);
+      document.getElementById('p-lobby-players-count').textContent = Math.max(1, playerIds.length);
+
+      const sorted = Object.entries(playersMap)
+        .map(([id, d]) => ({ id, ...d }))
+        .sort((a, b) => b.score - a.score || (a.joinedAt || 0) - (b.joinedAt || 0));
+
+      const myRankIdx = sorted.findIndex(p => p.id === playerId);
+      const myInfo = playersMap[playerId];
+      const rankDisplay = myRankIdx >= 0 ? `#${myRankIdx + 1}` : '#-';
+      const pointsDisplay = myInfo ? (myInfo.score || 0) : 0;
+
+      document.getElementById('p-header-rank').textContent = rankDisplay;
+      document.getElementById('p-header-points').textContent = pointsDisplay;
+      document.getElementById('p-reveal-rank').textContent = rankDisplay;
+      document.getElementById('p-reveal-total').textContent = `of ${Math.max(1, sorted.length)} players`;
+      document.getElementById('p-reveal-score').textContent = pointsDisplay;
+
+      if (gameState.status === 'lobby') {
+        if (timerInterval) clearInterval(timerInterval);
+        showPlayerSubState('p-state-lobby');
+      } else if (gameState.status === 'get-ready') {
+        if (timerInterval) clearInterval(timerInterval);
+        const qNum = (gameState.currentQuestionIndex || 0) + 1;
+        const totalQ = (gameState.questions || []).length;
+        document.getElementById('p-ready-q-badge').textContent = `Question ${qNum} of ${totalQ}`;
+        document.getElementById('p-ready-countdown').textContent = gameState.prepDuration || 5;
+        showPlayerSubState('p-state-ready');
+        runPlayerCountdown(gameState.phaseStartTime, gameState.prepDuration || 5, 'ready');
+      } else if (gameState.status === 'question') {
+        const myAns = gameState.currentAnswers ? gameState.currentAnswers[playerId] : null;
+        if (myAns) {
+          showPlayerSubState('p-state-locked');
+        } else {
+          if (prevStatus !== 'question' || prevQ !== gameState.currentQuestionIndex) {
+            renderPlayerQuestion();
+            runPlayerCountdown(gameState.phaseStartTime, gameState.questionDuration || 15, 'question');
+          }
+          showPlayerSubState('p-state-question');
+        }
+      } else if (gameState.status === 'reveal') {
+        if (timerInterval) clearInterval(timerInterval);
+        renderPlayerResult(false, prevStatus !== 'reveal');
+        showPlayerSubState('p-state-reveal');
+      } else if (gameState.status === 'finished') {
+        if (timerInterval) clearInterval(timerInterval);
+        renderPlayerResult(true, prevStatus !== 'finished');
+        showPlayerSubState('p-state-reveal');
+      }
+    }
+
+    function renderPlayerQuestion() {
+      const idx = gameState.currentQuestionIndex || 0;
+      const totalQ = (gameState.questions || []).length;
+      const q = gameState.questions[idx];
+      if (!q) return;
+
+      document.getElementById('p-q-badge').textContent = `Question ${idx + 1} of ${totalQ}`;
+      document.getElementById('p-q-text').textContent = q.text;
+
+      document.getElementById('p-options-list').innerHTML = q.options.map((opt, i) => {
+        const st = OPTION_STYLES[i];
+        return `
+          <button
+            onclick="selectOption(${i})"
+            class="${st.bg} ${st.hover} active:scale-[0.98] rounded-2xl p-4 flex items-center gap-3.5 text-left shadow-lg transition border border-white/15"
+          >
+            <span class="w-10 h-10 rounded-xl bg-black/25 font-black text-lg text-white flex items-center justify-center shrink-0">
+              ${st.label}
+            </span>
+            <span class="font-bold text-base text-white leading-snug">${escapeHtml(opt)}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    async function selectOption(optionIndex) {
+      if (gameState.status !== 'question') return;
+      if (gameState.currentAnswers && gameState.currentAnswers[playerId]) return;
+
+      sfx.lock();
+      const q = gameState.questions[gameState.currentQuestionIndex];
+      const st = OPTION_STYLES[optionIndex];
+      const submittedAt = Date.now();
+
+      if (!gameState.currentAnswers) gameState.currentAnswers = {};
+      gameState.currentAnswers[playerId] = { optionIndex };
+      document.getElementById('p-locked-label').textContent = `Option ${st.label}: ${q ? q.options[optionIndex] : ''}`;
+      showPlayerSubState('p-state-locked');
+
+      if (bcChannel) {
+        bcChannel.postMessage({
+          type: 'PLAYER_ANSWER',
+          pin: roomPin,
+          playerId,
+          optionIndex,
+          submittedAt
+        });
+      }
+
+      if (isFirebaseConfigured()) {
+        try {
+          await fetch(getFbUrl(roomPin, `answers/${playerId}`), {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ optionIndex, submittedAt })
+          });
+        } catch (err) {
+          console.error('Answer submit error:', err);
+        }
+      }
+    }
+
+    function renderPlayerResult(isFinal, playSound) {
+      const myAns = gameState.currentAnswers ? gameState.currentAnswers[playerId] : null;
+      const iconEl = document.getElementById('p-reveal-icon');
+      const titleEl = document.getElementById('p-reveal-title');
+      const ptsEl = document.getElementById('p-reveal-points');
+
+      if (isFinal) {
+        if (playSound) sfx.podium();
+        iconEl.className = "w-20 h-20 rounded-3xl bg-amber-500/20 text-amber-400 flex items-center justify-center mb-4 text-4xl shadow-lg";
+        iconEl.textContent = "🏆";
+        titleEl.textContent = "Quiz Finished!";
+        ptsEl.textContent = "Final Rank & Score";
+        ptsEl.className = "text-base font-bold text-amber-400 mb-6";
+      } else if (myAns && myAns.isCorrect) {
+        if (playSound) sfx.correct();
+        iconEl.className = "w-20 h-20 rounded-3xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center mb-4 text-4xl shadow-lg";
+        iconEl.textContent = "🎉";
+        titleEl.textContent = "Correct!";
+        ptsEl.textContent = `+${myAns.pointsEarned} pts`;
+        ptsEl.className = "text-base font-bold text-emerald-400 mb-6";
+      } else {
+        if (playSound) sfx.wrong();
+        iconEl.className = "w-20 h-20 rounded-3xl bg-rose-500/20 text-rose-400 flex items-center justify-center mb-4 text-4xl shadow-lg";
+        iconEl.textContent = "❌";
+        titleEl.textContent = myAns ? "Not Quite" : "Time's Up";
+        ptsEl.textContent = "+0 pts";
+        ptsEl.className = "text-base font-bold text-rose-400 mb-6";
+      }
+    }
+
+    function runPlayerCountdown(startMs, durationSec, mode) {
+      if (timerInterval) clearInterval(timerInterval);
+      if (!startMs) return;
+
+      const update = () => {
+        const elapsed = (Date.now() - startMs) / 1000;
+        const left = Math.max(0, Math.ceil(durationSec - elapsed));
+        if (mode === 'ready') {
+          const el = document.getElementById('p-ready-countdown');
+          if (el) el.textContent = left;
+        } else if (mode === 'question') {
+          const el = document.getElementById('p-timer');
+          if (el) el.textContent = `${left}s`;
+        }
+      };
+
+      update();
+      timerInterval = setInterval(update, 200);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadFirebaseConfig();
+
+      if ('BroadcastChannel' in window) {
+        bcChannel = new BroadcastChannel('livepulse_demo_sync');
+        bcChannel.onmessage = (event) => {
+          const msg = event.data;
+          if (msg && msg.type === 'ROOM_STATE' && msg.pin === roomPin && msg.state) {
+            applyIncomingGameState(msg.state);
+          }
+        };
+      }
+
+      // Auto-fill Room PIN when scanned from QR code (?room=123456)
+      const params = new URLSearchParams(window.location.search);
+      const scannedRoom = params.get('room');
+      if (scannedRoom) {
+        const cleanPin = scannedRoom.replace(/\D/g, '').slice(0, 6);
+        document.getElementById('player-pin-input').value = cleanPin;
+        document.getElementById('player-name-input').focus();
+      }
+    });
+  </script>
+</body>
+</html>
